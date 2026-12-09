@@ -81,6 +81,8 @@ class LoginRequest extends FormRequest
      */
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
+        $tenantId = tenant('id') ?? 'central';
+
+        return Str::transliterate($tenantId.'|'.Str::lower($this->string('email')).'|'.$this->ip());
     }
 }

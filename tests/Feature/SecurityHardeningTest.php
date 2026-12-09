@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Requests\Auth\LoginRequest;
 use App\Models\QueueItem;
 use App\Models\User;
 use App\Tenancy\SQLiteProductionDatabaseManager;
@@ -85,5 +86,14 @@ class SecurityHardeningTest extends TestCase
         $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    }
+
+    public function test_login_throttle_key_is_scoped_to_current_tenant(): void
+    {
+        $request = LoginRequest::create('/login', 'POST', [
+            'email' => 'Admin@Example.com',
+        ], [], [], ['REMOTE_ADDR' => '127.0.0.1']);
+
+        $this->assertSame('test|admin@example.com|127.0.0.1', $request->throttleKey());
     }
 }

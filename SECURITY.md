@@ -2,12 +2,21 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are currently being supported with security updates.
+Security updates and patches are actively maintained for the following versions of EasyQ:
 
 | Version | Supported          |
 | ------- | ------------------ |
 | `main`  | :white_check_mark: |
 | < 1.0   | :x:                |
+
+## Security Architecture & Controls
+
+EasyQ implements defense-in-depth across its multi-tenant architecture:
+* **Tenant Data & Database Isolation:** Dedicated per-tenant databases with strict subdomain and SQLite database name validation to prevent cross-tenant access and path traversal.
+* **Workspace Registration Lock:** Public `/register` is open only during initial workspace owner onboarding and returns `403 Forbidden` once an admin user exists.
+* **PII Separation & Private Staff Channels:** Public queue endpoints and WebSocket channels strip customer phone numbers and mask last names server-side; full customer records are restricted to authenticated staff via `/admin/queue/status` and private tenant-scoped broadcast channels.
+* **Transport, Session & API Hardening:** Baseline HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, production `HSTS`), explicit CORS origins, tenant-scoped rate limiting, finite Sanctum token lifetimes, and encrypted/secure cookies in production.
+* **Secret Hygiene:** Sensitive environment variables are excluded from NativePHP desktop builds and never hardcoded in client bundles or provisioning scripts.
 
 ## Reporting a Vulnerability
 
