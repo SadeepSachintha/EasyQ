@@ -73,7 +73,7 @@ jobs:
       run: php artisan key:generate
 
     - name: Setup Directory Permissions
-      run: chmod -R 777 storage bootstrap/cache
+      run: chmod -R 775 storage bootstrap/cache
 
     - name: Execute Tests (PHPUnit)
       env:

@@ -18,7 +18,7 @@ watch(activeCounter, (newVal) => {
 });
 
 const fetchQueueStatus = () => {
-    axios.get(route('tenant.queue.status'))
+    axios.get(route('tenant.admin.queue.status'))
         .then(response => {
             queue.value = response.data;
         });
@@ -60,8 +60,8 @@ const removeQueueItem = (id) => {
 // Echo WebSocket registration
 onMounted(() => {
     if (window.Echo) {
-        window.Echo.channel(`tenant.${props.tenant.id}.queue`)
-            .listen('.QueueUpdated', (e) => {
+        window.Echo.private(`tenant.${props.tenant.id}.admin.queue`)
+            .listen('.AdminQueueUpdated', (e) => {
                 console.log('Real-time admin queue update received:', e);
                 queue.value = e.items;
             });
@@ -72,7 +72,7 @@ onMounted(() => {
     onUnmounted(() => {
         clearInterval(interval);
         if (window.Echo) {
-            window.Echo.leave(`tenant.${props.tenant.id}.queue`);
+            window.Echo.leave(`tenant.${props.tenant.id}.admin.queue`);
         }
     });
 });
@@ -91,7 +91,7 @@ onMounted(() => {
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">
                         Tenant ID: {{ tenant.id }}
                     </span>
-                    <a :href="route('tenant.home')" target="_blank" class="text-xs font-bold text-indigo-600 hover:text-indigo-900 transition flex items-center space-x-1">
+                    <a :href="route('tenant.home')" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-indigo-600 hover:text-indigo-900 transition flex items-center space-x-1">
                         <span>Open Customer Display</span>
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                     </a>

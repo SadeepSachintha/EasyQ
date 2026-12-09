@@ -8,6 +8,7 @@ use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
@@ -21,6 +22,10 @@ class RegisteredUserController extends Controller
      */
     public function create(): Response
     {
+        if (User::query()->exists()) {
+            abort(403, 'Registration is closed for this workspace. Please sign in or contact your administrator.');
+        }
+
         return Inertia::render('Auth/Register');
     }
 
@@ -37,11 +42,17 @@ class RegisteredUserController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
-        $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-        ]);
+        $user = DB::transaction(function () use ($request) {
+            if (User::query()->lockForUpdate()->exists()) {
+                abort(403, 'Registration is closed for this workspace. Please sign in or contact your administrator.');
+            }
+
+            return User::create([
+                'name' => $request->name,
+                'email' => $request->email,
+                'password' => Hash::make($request->password),
+            ]);
+        });
 
         event(new Registered($user));
 

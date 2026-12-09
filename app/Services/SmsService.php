@@ -51,12 +51,12 @@ class SmsService
                 ]);
 
             if ($response->successful()) {
-                Log::info("Twilio SMS sent successfully to {$phone}");
+                Log::info('Twilio SMS sent successfully to '.self::maskPhone((string) $phone));
 
                 return true;
             }
 
-            Log::error("Twilio SMS failed to {$phone}: ".$response->body());
+            Log::error('Twilio SMS failed to '.self::maskPhone((string) $phone).': '.$response->status());
 
             return false;
         } catch (\Exception $e) {
@@ -67,7 +67,7 @@ class SmsService
     }
 
     /**
-     * Log SMS to file for testing
+     * Log SMS to file for testing.
      */
     protected static function sendLog($phone, $message)
     {
@@ -76,12 +76,27 @@ class SmsService
         if (! is_dir($dir)) {
             mkdir($dir, 0755, true);
         }
+        $safePhone = preg_replace('/[\r\n\x00-\x1F\x7F]+/', ' ', (string) $phone);
+        $safeMessage = preg_replace('/[\r\n\x00-\x1F\x7F]+/', ' ', (string) $message);
         $timestamp = date('Y-m-d H:i:s');
-        $logEntry = "[$timestamp] TO: {$phone} | MESSAGE: {$message}\n";
+        $logEntry = "[$timestamp] TO: {$safePhone} | MESSAGE: {$safeMessage}\n";
 
-        file_put_contents($logPath, $logEntry, FILE_APPEND);
-        Log::info("Mock SMS logged to sms.log for {$phone}");
+        file_put_contents($logPath, $logEntry, FILE_APPEND | LOCK_EX);
+        Log::info('Mock SMS logged to sms.log for '.self::maskPhone((string) $phone));
 
         return true;
+    }
+
+    /**
+     * Mask phone number for application logs, keeping only the last 4 digits.
+     */
+    protected static function maskPhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if (strlen($digits) <= 4) {
+            return '****';
+        }
+
+        return '****'.substr($digits, -4);
     }
 }

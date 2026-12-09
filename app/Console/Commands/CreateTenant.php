@@ -18,7 +18,15 @@ class CreateTenant extends Command
 
     public function handle()
     {
-        $id = $this->argument('id');
+        $id = strtolower(trim((string) $this->argument('id')));
+        $reserved = ['www', 'api', 'admin', 'mail', 'localhost', 'central', 'app', 'reverb', 'static', 'assets'];
+
+        if (! preg_match('/^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/', $id) || in_array($id, $reserved, true)) {
+            $this->error('Invalid or reserved tenant identifier. Use 2-50 lowercase alphanumeric characters or internal hyphens.');
+
+            return self::FAILURE;
+        }
+
         $this->info("Creating tenant: {$id}...");
 
         if (Tenant::where('id', $id)->exists()) {

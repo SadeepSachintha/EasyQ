@@ -1,23 +1,37 @@
 <?php
 
 use App\Models\Tenant;
-use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\Rule;
+
+$reservedSubdomains = ['www', 'api', 'admin', 'mail', 'localhost', 'central', 'app', 'reverb', 'static', 'assets'];
 
 foreach (['localhost', '127.0.0.1'] as $domain) {
-    Route::domain($domain)->group(function () {
+    Route::domain($domain)->group(function () use ($reservedSubdomains) {
         Route::get('/', function () {
             return view('welcome_central');
         });
 
-        Route::post('/register-tenant', function (Request $request) {
+        Route::post('/register-tenant', function (Request $request) use ($reservedSubdomains) {
+            $request->merge([
+                'company' => strtolower(trim((string) $request->input('company'))),
+            ]);
+
             $request->validate([
-                'company' => 'required|string|max:50|alpha_dash|unique:tenants,id',
+                'company' => [
+                    'required',
+                    'string',
+                    'min:2',
+                    'max:50',
+                    'regex:/^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/',
+                    Rule::notIn($reservedSubdomains),
+                    'unique:tenants,id',
+                ],
                 'email' => 'required|email|max:255',
             ]);
 
-            $id = strtolower($request->company);
+            $id = $request->string('company')->toString();
 
             // Create tenant
             $tenant = Tenant::create(['id' => $id]);
@@ -32,14 +46,24 @@ foreach (['localhost', '127.0.0.1'] as $domain) {
                 'domain' => $domain,
                 'redirect_url' => "http://{$domain}{$portStr}/register",
             ]);
-        });
+        })->middleware('throttle:tenant-registration');
 
         Route::get('/check-tenant', function (Request $request) {
-            $request->validate([
-                'company' => 'required|string|max:50|alpha_dash',
+            $request->merge([
+                'company' => strtolower(trim((string) $request->input('company'))),
             ]);
 
-            $id = strtolower($request->company);
+            $request->validate([
+                'company' => [
+                    'required',
+                    'string',
+                    'min:2',
+                    'max:50',
+                    'regex:/^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/',
+                ],
+            ]);
+
+            $id = $request->string('company')->toString();
             $tenant = Tenant::find($id);
 
             if (! $tenant) {
@@ -48,21 +72,13 @@ foreach (['localhost', '127.0.0.1'] as $domain) {
                 ], 404);
             }
 
-            $hasUsers = false;
-            $tenant->run(function () use (&$hasUsers) {
-                $hasUsers = User::exists();
-            });
-
             $port = $request->getPort();
             $portStr = ($port && $port != 80 && $port != 443) ? ":{$port}" : '';
-            $redirectUrl = $hasUsers
-                ? "http://{$id}.localhost{$portStr}/login"
-                : "http://{$id}.localhost{$portStr}/register";
 
             return response()->json([
                 'success' => true,
-                'redirect_url' => $redirectUrl,
+                'redirect_url' => "http://{$id}.localhost{$portStr}/login",
             ]);
-        });
+        })->middleware('throttle:tenant-lookup');
     });
 }

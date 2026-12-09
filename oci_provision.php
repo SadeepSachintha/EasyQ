@@ -9,24 +9,27 @@ if (php_sapi_name() !== 'cli') {
 // CONFIGURATION
 // ---------------------------------------------------------
 
-// --- OCI API Connection Config ---
-$tenancy_id = 'ocid1.tenancy.oc1..aaaaaaaa3nmsa2sty5qs6n3smz6ucmxnpeb2vgprhpxi6dw3bvt4mno67qza';
-$user_id = 'ocid1.user.oc1..aaaaaaaahod5v3d3jdd2qm45qdmfgwvr2tmue3ghs3wnt7lgngknbswk2rmq';
-$region = 'ap-mumbai-1'; // Mumbai region
+// --- OCI API Connection Config (read from environment variables) ---
+$tenancy_id = getenv('OCI_TENANCY_OCID') ?: '';
+$user_id = getenv('OCI_USER_OCID') ?: '';
+$region = getenv('OCI_REGION') ?: 'ap-mumbai-1';
 
-// Key paths (use forward slashes for safety)
-$private_key_path = 'D:/Oracle/sadeepsachintha98@gmail.com-2026-06-25T17_22_01.335Z.pem';
-$public_key_path = 'D:/Oracle/sadeepsachintha98@gmail.com-2026-06-25T17_21_53.803Z_public.pem';
+// Key paths
+$private_key_path = getenv('OCI_PRIVATE_KEY_PATH') ?: '';
+$public_key_path = getenv('OCI_PUBLIC_KEY_PATH') ?: '';
 
 // --- VM Infrastructure Details ---
-$compartment_id = 'ocid1.tenancy.oc1..aaaaaaaa3nmsa2sty5qs6n3smz6ucmxnpeb2vgprhpxi6dw3bvt4mno67qza'; // Root compartment
-$availability_domain = 'CHbU:AP-MUMBAI-1-AD-1';
-$subnet_id = 'ocid1.subnet.oc1.ap-mumbai-1.aaaaaaaart32qetimj36wlhgh5ajhzgozzjrqeqz6z7kzd6u7yqqxuqqy4zq';
-$ssh_key_path = 'D:/xampp/htdocs/BIT-Announcement-Tracker/SSH keys/ssh-key-2026-06-13.key.pub';
+$compartment_id = getenv('OCI_COMPARTMENT_OCID') ?: $tenancy_id;
+$availability_domain = getenv('OCI_AVAILABILITY_DOMAIN') ?: '';
+$subnet_id = getenv('OCI_SUBNET_OCID') ?: '';
+$ssh_key_path = getenv('OCI_SSH_PUBLIC_KEY_PATH') ?: '';
 
 // Image OCID for ARM shape (Ubuntu 24.04 ARM Minimal)
-// Note: You can change this to 22.04 or Oracle Linux if needed
-$image_id = 'ocid1.image.oc1.ap-mumbai-1.aaaaaaaa3nqci7foay635jm45ozbt4bfb44bavheamw7rdz4izwuobbnql6a';
+$image_id = getenv('OCI_IMAGE_OCID') ?: '';
+
+if ($tenancy_id === '' || $user_id === '' || $availability_domain === '' || $subnet_id === '' || $image_id === '') {
+    exit("Error: Missing required OCI_* environment variables (OCI_TENANCY_OCID, OCI_USER_OCID, OCI_AVAILABILITY_DOMAIN, OCI_SUBNET_OCID, OCI_IMAGE_OCID).\n");
+}
 
 // VM Instance Spec (Maximum Always Free: 4 OCPUs, 24 GB RAM)
 $display_name = 'Always-Free-Ampere';
@@ -149,8 +152,9 @@ function launchInstance($tenancy_id, $user_id, $fingerprint, $private_key_conten
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_HEADER, true);
 
-    // Disable SSL verification issues if curl cert bundle is outdated
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    // Enforce strict TLS certificate and hostname verification
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
     $response = curl_exec($ch);
     $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);

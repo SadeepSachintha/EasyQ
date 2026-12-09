@@ -9,6 +9,10 @@ class SQLiteProductionDatabaseManager extends BaseManager
 {
     protected function getPath(string $databaseName): string
     {
+        if (! preg_match('/^[a-zA-Z0-9_-]+$/', $databaseName)) {
+            throw new \InvalidArgumentException('Invalid tenant database name.');
+        }
+
         // In production/NativePHP, store under the internal database directory in AppData!
         $internalPath = config('nativephp-internal.database_path');
         if ($internalPath) {

@@ -3,9 +3,12 @@
 namespace App\Providers;
 
 use App\Http\Middleware\CustomPreventRegularBrowserAccess;
+use App\Models\QueueItem;
+use App\Policies\QueueItemPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
@@ -34,6 +37,8 @@ class AppServiceProvider extends ServiceProvider
         // Dynamically override the cached tenancy central connection to match the runtime database default
         config(['tenancy.database.central_connection' => config('database.default')]);
 
+        Gate::policy(QueueItem::class, QueueItemPolicy::class);
+
         Vite::prefetch(concurrency: 3);
 
         Event::listen(TenancyInitialized::class, function (TenancyInitialized $event) {
@@ -44,6 +49,32 @@ class AppServiceProvider extends ServiceProvider
             $tenantId = tenant('id') ?? 'central';
 
             return Limit::perMinute(5)->by($tenantId.'_'.$request->ip());
+        });
+
+        RateLimiter::for('queue-status', function (Request $request) {
+            $tenantId = tenant('id') ?? 'central';
+
+            return Limit::perMinute(60)->by($tenantId.'_'.$request->ip());
+        });
+
+        RateLimiter::for('admin-actions', function (Request $request) {
+            $tenantId = tenant('id') ?? 'central';
+
+            return Limit::perMinute(60)->by($tenantId.'_'.($request->user()?->id ?? $request->ip()));
+        });
+
+        RateLimiter::for('auth-sensitive', function (Request $request) {
+            $tenantId = tenant('id') ?? 'central';
+
+            return Limit::perMinute(10)->by($tenantId.'_'.$request->ip());
+        });
+
+        RateLimiter::for('tenant-registration', function (Request $request) {
+            return Limit::perHour(5)->by($request->ip());
+        });
+
+        RateLimiter::for('tenant-lookup', function (Request $request) {
+            return Limit::perMinute(15)->by($request->ip());
         });
     }
 }

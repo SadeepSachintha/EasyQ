@@ -14,15 +14,18 @@ class QueueUpdated implements ShouldBroadcast
 
     public $items;
 
+    private readonly string $tenantId;
+
     public function __construct($items)
     {
         $this->items = $items;
+        $this->tenantId = (string) tenant('id');
     }
 
     public function broadcastOn(): array
     {
         return [
-            new Channel('tenant.'.tenant('id').'.queue'),
+            new Channel('tenant.'.$this->tenantId.'.queue'),
         ];
     }
 

@@ -17,11 +17,14 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         // Start the Reverb WebSocket server in the background persistently
         ChildProcess::artisan('reverb:start', 'reverb', null, true);
 
-        Window::open()
+        $window = Window::open()
             ->width(1280)
             ->height(800)
-            ->title('EasyQ Desktop Controller')
-            ->showDevTools();
+            ->title('EasyQ Desktop Controller');
+
+        if (app()->isLocal()) {
+            $window->showDevTools();
+        }
     }
 
     /**

@@ -166,7 +166,7 @@
             errorBox.classList.add('hidden');
             successBox.classList.add('hidden');
             submitBtn.disabled = true;
-            submitBtn.innerHTML = 'Provisioning database...';
+            submitBtn.textContent = 'Provisioning database...';
 
             try {
                 const response = await fetch('/register-tenant', {
@@ -211,7 +211,7 @@
             errorBox.classList.add('hidden');
             successBox.classList.add('hidden');
             submitBtn.disabled = true;
-            submitBtn.innerHTML = 'Connecting to business...';
+            submitBtn.textContent = 'Connecting to business...';
 
             try {
                 const company = document.getElementById('login-company').value;

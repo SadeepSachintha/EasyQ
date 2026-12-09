@@ -104,6 +104,10 @@ class TenancyServiceProvider extends ServiceProvider
         $this->bootEvents();
         $this->mapRoutes();
 
+        if (file_exists(base_path('routes/channels.php'))) {
+            require base_path('routes/channels.php');
+        }
+
         $this->makeTenancyMiddlewareHighestPriority();
     }
 

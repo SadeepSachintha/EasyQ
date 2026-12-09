@@ -25,8 +25,8 @@
    - Supports routing tickets to specific counters (e.g. Counter 1, Desk B). The lobby display dynamically handles multiple active counters and displays a concurrent "Also Serving" list.
 9. **SMS Alert Notifications**
    - Multi-driver system (simulated log & Twilio API) sending check-in welcomes, turn alerts, and near-turn reminders (notifying the next person in line to prepare).
-10. **Rate Limiting & Background Queuing**
-    - High-throughput security limits (max 5 check-ins/min per IP) and queued background SMS alerts processed asynchronously by database queue workers.
+10. **Rate Limiting, Hardening & Background Queuing**
+    - Tenant-scoped rate limiting across check-ins (5/min), queue status polling (60/min), auth endpoints (10/min), staff actions (60/min), and tenant provisioning/lookup, paired with queued background SMS alerts processed asynchronously by queue workers.
 11. **NativePHP Desktop Wrapper**
     - Packaged into a cross-platform desktop application using Electron, featuring custom window dimensions and native title routing.
 12. **Automated CI/CD Pipeline**
@@ -62,7 +62,7 @@ We run a dedicated, isolated MariaDB process inside the workspace to avoid confl
   ```
 
 ### 2. Configure Environment (`.env`)
-Ensure your database parameters in `.env` connect to port 3307:
+Ensure your database, queue, and Reverb WebSocket parameters are configured in `.env`:
 ```env
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
@@ -70,7 +70,23 @@ DB_PORT=3307
 DB_DATABASE=easyq
 DB_USERNAME=root
 DB_PASSWORD=
+
 QUEUE_CONNECTION=database
+# Pin database queues to the central connection so tenant requests enqueue into the central jobs table
+DB_QUEUE_CONNECTION=mysql
+
+BROADCAST_CONNECTION=reverb
+REVERB_APP_ID=easyq-local
+REVERB_APP_KEY=your-generated-reverb-key
+REVERB_APP_SECRET=your-generated-reverb-secret
+REVERB_HOST=127.0.0.1
+REVERB_PORT=8080
+REVERB_SCHEME=http
+
+VITE_REVERB_APP_KEY="${REVERB_APP_KEY}"
+VITE_REVERB_HOST="${REVERB_HOST}"
+VITE_REVERB_PORT="${REVERB_PORT}"
+VITE_REVERB_SCHEME="${REVERB_SCHEME}"
 ```
 
 ### 3. Migrate and Seed Central Schema
@@ -152,23 +168,30 @@ php vendor/bin/pint --test
 php vendor/bin/pint
 ```
 
+### Security & Multi-Tenant Hardening
+EasyQ enforces defense-in-depth across tenant boundaries:
+* **Workspace Registration Lock:** Public `/register` is open only for initial workspace owner onboarding and automatically returns `403 Forbidden` once an admin account exists in the tenant database.
+* **PII Separation & Private Staff Channels:** Public endpoints (`/`, `/display`, `/queue/status`) and the public WebSocket channel (`tenant.{id}.queue`) strip customer phone numbers and mask last names server-side (`John D.`). Full customer details are restricted to authenticated staff via `/admin/queue/status` and the private WebSocket channel `tenant.{id}.admin.queue`.
+* **Tenant-Scoped Broadcast Auth:** `/broadcasting/auth` is registered exclusively inside the `InitializeTenancyByDomain` + `PreventAccessFromCentralDomains` middleware group, and channel callbacks verify `tenancy()->initialized` and exact `tenant('id')` match.
+* **HTTP & Session Hardening:** Enforces baseline security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, production `HSTS`), explicit CORS origins (`config/cors.php`), finite Sanctum token lifetimes (`config/sanctum.php`), `HttpOnly` + `SameSite=Lax` cookies (with `Secure` and encryption enabled in production), and strict subdomain/SQLite database name validation.
+
 ### NativePHP Desktop App Packaging
 EasyQ is packaged inside a native Electron shell container via NativePHP.
 
-* **Configuration & Native Drivers**: Managed inside [config/nativephp.php](file:///d:/xampp/htdocs/EasyQ/config/nativephp.php) and [NativeAppServiceProvider.php](file:///d:/xampp/htdocs/EasyQ/app/Providers/NativeAppServiceProvider.php) (window size, title bar routing, background workers).
+* **Configuration & Native Drivers**: Managed inside [config/nativephp.php](config/nativephp.php) and [NativeAppServiceProvider.php](app/Providers/NativeAppServiceProvider.php) (window size, title bar routing, background workers; DevTools are enabled only in local environments).
 * **Production Database Resolution**:
   - In production, NativePHP operates entirely on SQLite (since embedded PHP binaries lack the standard `pdo_mysql` driver).
-  - Inside [AppServiceProvider.php](file:///d:/xampp/htdocs/EasyQ/app/Providers/AppServiceProvider.php), we dynamically match the Stancl Tenancy central connection to the active NativePHP connection configuration.
-  - A custom [SQLiteProductionDatabaseManager.php](file:///d:/xampp/htdocs/EasyQ/app/Tenancy/SQLiteProductionDatabaseManager.php) ensures that tenant schemas are dynamically created, stored, and migrated in the user's AppData directory (`AppData/Roaming/easyq/database/`).
+  - Inside [AppServiceProvider.php](app/Providers/AppServiceProvider.php), we dynamically match the Stancl Tenancy central connection to the active NativePHP connection configuration.
+  - A custom [SQLiteProductionDatabaseManager.php](app/Tenancy/SQLiteProductionDatabaseManager.php) ensures that tenant schemas are dynamically created, stored, and migrated in the user's AppData directory (`AppData/Roaming/easyq/database/`), with strict database name validation to prevent path traversal.
 * **Production & Distribution Fixes**:
-  - **Asset Helper Tenancy Bypass:** Set `'asset_helper_tenancy' => false` in `config/tenancy.php` to serve Vite static assets globally, preventing 404 errors inside tenant subdomains.
-  - **WebSocket Reverb Daemon:** Configured the application to auto-boot the Laravel Reverb WebSocket server as a background, persistent child process in [NativeAppServiceProvider.php](file:///d:/xampp/htdocs/EasyQ/app/Providers/NativeAppServiceProvider.php) to support real-time sync without manual commands.
+  - **Asset Helper Tenancy Bypass:** Set `'asset_helper_tenancy' => false` in [config/tenancy.php](config/tenancy.php) to serve Vite static assets globally, preventing 404 errors inside tenant subdomains.
+  - **WebSocket Reverb Daemon:** Configured the application to auto-boot the Laravel Reverb WebSocket server as a background, persistent child process in [NativeAppServiceProvider.php](app/Providers/NativeAppServiceProvider.php) to support real-time sync without manual commands.
   - **Subdomain Routing DNS Bypass:** Appended a Chromium command-line switch (`host-rules` mapping `*.localhost` to `127.0.0.1`) in Electron's entry point to enable offline subdomain routing without modifying the host machine's DNS or `hosts` file.
   - **Build Copy Exclusions:** Excluded the local `db-data` and `dist` folders from the compilation copy process to avoid locks on active database binary files and nested packaging loops.
-  - **PreventRegularBrowserAccess Subdomain Bypass:** Overrode NativePHP's default security middleware with a [CustomPreventRegularBrowserAccess](file:///d:/xampp/htdocs/EasyQ/app/Http/Middleware/CustomPreventRegularBrowserAccess.php) bound inside [AppServiceProvider.php](file:///d:/xampp/htdocs/EasyQ/app/Providers/AppServiceProvider.php#L20-L24). This allows requests on loopbacks (`localhost`, `127.0.0.1`) and subdomains (`*.localhost`) to bypass security cookie restrictions offline.
-  - **Vite Hot-Reload Exclusion:** Added `public/hot` to the `cleanup_exclude_files` array in [config/nativephp.php](file:///d:/xampp/htdocs/EasyQ/config/nativephp.php#L84-L93) to prevent development hot-reload configuration files from leaking into compiled production packages, ensuring static production asset resolution.
-  - **Robust Client WebSockets Fallback:** Configured client-side Laravel Echo connections inside [resources/js/bootstrap.js](file:///d:/xampp/htdocs/EasyQ/resources/js/bootstrap.js) to fall back to default port `8080` and the correct app key/dynamic host in production if environment variables are not injected during compilation, preventing startup Pusher instantiating exceptions.
-  - **Database-Agnostic SQL Queries:** Refactored MySQL-specific `TIMESTAMPDIFF()` queries in [QueueController.php](file:///d:/xampp/htdocs/EasyQ/app/Http/Controllers/Tenant/QueueController.php) into a dynamic helper checking the database driver. SQLite connections (used by NativePHP) calculate time differences using epoch format (`strftime("%s")`), preventing dialect compatibility SQL errors.
+  - **PreventRegularBrowserAccess Subdomain Bypass:** Overrode NativePHP's default security middleware with [CustomPreventRegularBrowserAccess](app/Http/Middleware/CustomPreventRegularBrowserAccess.php) bound inside [AppServiceProvider.php](app/Providers/AppServiceProvider.php). This allows requests on loopbacks (`localhost`, `127.0.0.1`) and subdomains (`*.localhost`) to bypass security cookie restrictions offline.
+  - **Vite Hot-Reload & Secret Exclusions:** Added `public/hot` to `cleanup_exclude_files` and sensitive credentials (`TWILIO_*`, `REVERB_APP_SECRET`, `DB_PASSWORD`, `MAIL_PASSWORD`, `REDIS_PASSWORD`) to `cleanup_env_keys` in [config/nativephp.php](config/nativephp.php).
+  - **Environment-Driven Client WebSockets:** Configured client-side Laravel Echo initialization inside [resources/js/bootstrap.js](resources/js/bootstrap.js) to read `VITE_REVERB_APP_KEY` from the build environment (skipping Echo initialization cleanly when unset rather than shipping hardcoded fallback credentials).
+  - **Database-Agnostic SQL Queries:** Refactored MySQL-specific `TIMESTAMPDIFF()` queries in [QueueController.php](app/Http/Controllers/Tenant/QueueController.php) into a dynamic helper checking the database driver. SQLite connections (used by NativePHP) calculate time differences using epoch format (`strftime("%s")`), preventing dialect compatibility SQL errors.
 * **Run in Development**: Start the Electron shell and auto-reload:
   ```bash
   php artisan native:serve
@@ -178,7 +201,7 @@ EasyQ is packaged inside a native Electron shell container via NativePHP.
   php artisan native:build
   ```
   The installer executable will be saved in the `dist/` directory at the project root.
-* **Automated Release Pipeline**: A GitHub Actions workflow configured in [.github/workflows/release.yml](file:///d:/xampp/htdocs/EasyQ/.github/workflows/release.yml) triggers automatically when a version tag matching `v*` (e.g., `v1.0.0`) is pushed to the repository, or via manual `workflow_dispatch`. It executes parallel matrix builds for Windows, macOS, and Linux runners, and uploads the generated standalone installer packages directly to a GitHub Release draft.
+* **Automated Release Pipeline**: A GitHub Actions workflow configured in [.github/workflows/release.yml](.github/workflows/release.yml) triggers automatically when a version tag matching `v*` (e.g., `v1.0.0`) is pushed to the repository, or via manual `workflow_dispatch`. It executes parallel matrix builds for Windows, macOS, and Linux runners, and uploads the generated standalone installer packages directly to a GitHub Release draft.
 
 ---
 
